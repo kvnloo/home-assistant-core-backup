@@ -18,6 +18,7 @@ from homeassistant.components.homeassistant_hardware.silabs_multiprotocol_addon 
     get_multiprotocol_addon_manager,
     is_multiprotocol_url,
 )
+from homeassistant.components.thread import async_get_store
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -29,6 +30,18 @@ if TYPE_CHECKING:
     from .types import OTBRConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def parse_dataset(
+    tlvs: bytes,
+) -> dict[MeshcopTLVType | int, tlv_parser.MeshcopTLVItem]:
+    """Parse dataset TLVs, raising router_dataset_invalid when malformed."""
+    try:
+        return tlv_parser.parse_tlv(tlvs.hex())
+    except tlv_parser.TLVError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="router_dataset_invalid"
+        ) from err
 
 
 INSECURE_NETWORK_KEYS = (
@@ -164,9 +177,16 @@ class OTBRData:
 
     @_handle_otbr_error
     async def set_channel(
-        self, channel: int, delay: float = PENDING_DATASET_DELAY_TIMER / 1000
+        self,
+        hass: HomeAssistant,
+        channel: int,
+        delay: float = PENDING_DATASET_DELAY_TIMER / 1000,
     ) -> None:
-        """Set current channel."""
+        """Change the channel with a pending dataset built from the active one.
+
+        Refused through a router behind the stored dataset. Hold the dataset
+        lock.
+        """
         if not await self.api.registers_pending_dataset_with_leader():
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -176,7 +196,17 @@ class OTBRData:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="router_has_no_dataset"
             )
-        dataset = tlv_parser.parse_tlv(active_dataset.hex())
+        dataset = parse_dataset(active_dataset)
+        if MeshcopTLVType.EXTPANID not in dataset:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="router_dataset_invalid"
+            )
+        # A router behind the stored dataset, or at its timestamp with another
+        # one, missed a change.
+        if (await async_get_store(hass)).async_would_discard(dataset):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="router_dataset_outdated"
+            )
         dataset[MeshcopTLVType.CHANNEL] = tlv_parser.Channel.from_channel(channel)
         pending_dataset = tlv_parser.pending_dataset(dataset, int(delay * 1000))
         await self.api.set_pending_dataset_tlvs(
