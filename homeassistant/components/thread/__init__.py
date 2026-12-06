@@ -40,6 +40,7 @@ from .network_change import (
     async_rotate_network_key,
 )
 from .pending_dataset import (
+    NetworkHold,
     PropagationWindows,
     after,
     async_get_dataset_lock,
@@ -59,6 +60,7 @@ __all__ = [
     "DatasetEntry",
     "ManagedBorderRouter",
     "NetworkDatasetConflict",
+    "NetworkHold",
     "PropagationWindows",
     "active_timestamp",
     "after",
