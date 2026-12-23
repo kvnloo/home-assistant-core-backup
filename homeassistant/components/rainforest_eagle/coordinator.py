@@ -11,7 +11,6 @@ from eagle100 import Eagle as Eagle100Reader
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_TYPE
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
@@ -22,7 +21,7 @@ from .const import (
     SUMMATION_RECEIVED,
     TYPE_EAGLE_100,
 )
-from .data import UPDATE_100_ERRORS
+from .data import REQUEST_TIMEOUT, UPDATE_100_ERRORS, async_request_hub
 
 type RainforestEagleConfigEntry = ConfigEntry[EagleDataCoordinator]
 
@@ -94,31 +93,32 @@ class EagleDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data_200(self) -> dict[str, Any]:
         """Get the latest data from the Eagle-200 device."""
         if (eagle200_meter := self.eagle200_meter) is None:
-            hub = aioeagle.EagleHub(
-                aiohttp_client.async_get_clientsession(self.hass),
+            self.eagle200_meter, data = await async_request_hub(
+                self.hass,
                 self.cloud_id,
                 self.config_entry.data[CONF_INSTALL_CODE],
-                host=self.config_entry.data[CONF_HOST],
+                self.config_entry.data[CONF_HOST],
+                self._async_query_new_meter,
             )
-            eagle200_meter = aioeagle.ElectricMeter.create_instance(
-                hub, self.hardware_address
-            )
-            is_connected = True
         else:
-            is_connected = eagle200_meter.is_connected
+            was_connected = eagle200_meter.is_connected
+            async with asyncio.timeout(REQUEST_TIMEOUT):
+                data = await eagle200_meter.get_device_query()
 
-        async with asyncio.timeout(30):
-            data = await eagle200_meter.get_device_query()
-
-        if self.eagle200_meter is None:
-            self.eagle200_meter = eagle200_meter
-        elif is_connected and not eagle200_meter.is_connected:
-            _LOGGER.warning("Lost connection with electricity meter")
+            if was_connected and not eagle200_meter.is_connected:
+                _LOGGER.warning("Lost connection with electricity meter")
 
         _LOGGER.debug("API data: %s", data)
         return _discard_invalid_summations(
             {var["Name"]: var["Value"] for var in data.values()}
         )
+
+    async def _async_query_new_meter(
+        self, hub: aioeagle.EagleHub
+    ) -> tuple[aioeagle.ElectricMeter, dict[str, Any]]:
+        """Create the meter on a hub and return it with its first readings."""
+        meter = aioeagle.ElectricMeter.create_instance(hub, self.hardware_address)
+        return meter, await meter.get_device_query()
 
     async def _async_update_data_100(self) -> dict[str, Any]:
         """Get the latest data from the Eagle-100 device."""

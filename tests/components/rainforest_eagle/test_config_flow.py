@@ -3,9 +3,11 @@
 from copy import deepcopy
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
+import aiohttp
 from probatio import to_field_list
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from homeassistant import config_entries
 from homeassistant.components.rainforest_eagle.const import (
@@ -29,7 +31,23 @@ from homeassistant.helpers import (
 
 from . import MOCK_200_RESPONSE_WITHOUT_PRICE
 
+HTTPS_URL = "https://192.168.1.55/cgi-bin/post_manager"
+HTTP_URL = "http://192.168.1.55/cgi-bin/post_manager"
+USER_INPUT = {
+    CONF_CLOUD_ID: "abcdef",
+    CONF_INSTALL_CODE: "123456",
+    CONF_HOST: "192.168.1.55",
+}
 RECONFIGURE_INPUT = {CONF_INSTALL_CODE: "654321", CONF_HOST: "192.168.1.56"}
+DEVICE_LIST = """
+<DeviceList>
+  <Device>
+    <HardwareAddress>meter-1</HardwareAddress>
+    <ModelId>electric_meter</ModelId>
+    <ConnectionStatus>Connected</ConnectionStatus>
+  </Device>
+</DeviceList>
+"""
 
 
 def _add_mock_entry(
@@ -467,6 +485,64 @@ async def test_form_cannot_connect(hass: HomeAssistant) -> None:
                 CONF_INSTALL_CODE: "123456",
                 CONF_HOST: "192.168.1.55",
             },
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    result = await _async_configure_success(hass, result["flow_id"])
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.usefixtures("mock_setup_entry")
+@pytest.mark.parametrize(
+    ("https_response", "expected_urls"),
+    [
+        pytest.param({"text": DEVICE_LIST}, [HTTPS_URL], id="https"),
+        pytest.param(
+            {"exc": aiohttp.ClientConnectionError()},
+            [HTTPS_URL, HTTP_URL],
+            id="refused",
+        ),
+        pytest.param({"exc": TimeoutError()}, [HTTPS_URL, HTTP_URL], id="timeout"),
+        pytest.param({"text": "Not Found"}, [HTTPS_URL, HTTP_URL], id="not_xml"),
+        pytest.param(
+            {"text": "<html></html>"}, [HTTPS_URL, HTTP_URL], id="unexpected_xml"
+        ),
+    ],
+)
+async def test_form_protocol(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    https_response: dict[str, str | Exception],
+    expected_urls: list[str],
+) -> None:
+    """Test HTTP is only used when the gateway has no HTTPS API."""
+    aioclient_mock.post(HTTPS_URL, **https_response)
+    aioclient_mock.post(HTTP_URL, text=DEVICE_LIST)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], USER_INPUT
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HARDWARE_ADDRESS] == "meter-1"
+    assert result["result"].unique_id == "abcdef"
+    assert [str(call[1]) for call in aioclient_mock.mock_calls] == expected_urls
+
+
+async def test_form_timeout(hass: HomeAssistant) -> None:
+    """Test a gateway that times out is reported as a connection failure."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+
+    with patch("aioeagle.EagleHub.get_device_list", side_effect=TimeoutError):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], USER_INPUT
         )
 
     assert result["type"] is FlowResultType.FORM

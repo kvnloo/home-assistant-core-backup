@@ -1,6 +1,6 @@
 """Conftest for rainforest_eagle."""
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Generator
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
@@ -18,6 +18,16 @@ from homeassistant.const import CONF_HOST, CONF_TYPE
 from homeassistant.core import HomeAssistant
 
 from . import MOCK_200_RESPONSE_WITHOUT_PRICE, MOCK_CLOUD_ID
+
+
+@pytest.fixture
+def mock_setup_entry() -> Generator[AsyncMock]:
+    """Prevent setting up the config entry."""
+    with patch(
+        "homeassistant.components.rainforest_eagle.async_setup_entry",
+        return_value=None,
+    ) as mock_setup:
+        yield mock_setup
 
 
 @pytest.fixture
