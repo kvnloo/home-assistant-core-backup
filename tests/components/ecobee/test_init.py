@@ -15,6 +15,7 @@ from pyecobee import (
     EcobeeAuthUnknownError,
     EcobeeConnectionError,
     ExpiredTokenError,
+    InvalidTokenError,
 )
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
@@ -319,7 +320,7 @@ async def test_runtime_refresh_persists_new_refresh_token(
 async def test_setup_retries_on_connection_or_api_error(
     hass: HomeAssistant, exc: Exception
 ) -> None:
-    """Connection or API errors during initial update trigger SETUP_RETRY."""
+    """Connection or API errors during first refresh trigger SETUP_RETRY."""
     entry = _api_key_entry(hass)
     ecobee = _build_mock_ecobee()
     ecobee.update.side_effect = exc
@@ -327,3 +328,37 @@ async def test_setup_retries_on_connection_or_api_error(
     assert await _setup_with_mock(hass, entry, ecobee) is False
     assert entry.state is ConfigEntryState.SETUP_RETRY
     assert not _has_reauth_flow(hass)
+
+
+async def test_setup_triggers_reauth_on_invalid_token_with_username(
+    hass: HomeAssistant,
+) -> None:
+    """InvalidTokenError on a credentials entry triggers reauth."""
+    entry = _credentials_entry(hass)
+    ecobee = _build_mock_ecobee(
+        config={ECOBEE_USERNAME: "user@example.com", ECOBEE_PASSWORD: "test-password"}
+    )
+    ecobee.refresh_tokens.side_effect = InvalidTokenError("invalid_grant")
+
+    assert await _setup_with_mock(hass, entry, ecobee) is False
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert _has_reauth_flow(hass)
+
+
+async def test_update_triggers_reauth_on_invalid_token_with_username(
+    hass: HomeAssistant,
+) -> None:
+    """InvalidTokenError during update on a credentials entry triggers reauth."""
+    entry = _credentials_entry(hass)
+    ecobee = _build_mock_ecobee(
+        config={
+            ECOBEE_USERNAME: "user@example.com",
+            ECOBEE_PASSWORD: "test-password",
+            ECOBEE_REFRESH_TOKEN: "test-refresh-token",
+        }
+    )
+    ecobee.update.side_effect = InvalidTokenError("invalid")
+
+    assert await _setup_with_mock(hass, entry, ecobee) is False
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert _has_reauth_flow(hass)
