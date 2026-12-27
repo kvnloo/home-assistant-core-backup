@@ -6023,11 +6023,14 @@ def mock_camera_capabilities(
     request: pytest.FixtureRequest, mock_camera: None
 ) -> Generator[None]:
     """Patch the camera capabilities of the demo camera."""
+    capabilities = (
+        camera.CameraCapabilities(*request.param)
+        if isinstance(request.param, tuple)
+        else camera.CameraCapabilities(request.param)
+    )
     with patch(
         "homeassistant.components.camera.Camera.camera_capabilities",
-        new_callable=PropertyMock(
-            return_value=camera.CameraCapabilities(request.param)
-        ),
+        new_callable=PropertyMock(return_value=capabilities),
     ):
         yield
 
@@ -6037,6 +6040,13 @@ RTC_SESSION_CAPABILITY = {
     "interface": "Alexa.RTCSessionController",
     "version": "3",
     "configuration": {"isFullDuplexAudioSupported": False},
+}
+
+RTC_SESSION_CAPABILITY_FULL_DUPLEX = {
+    "type": "AlexaInterface",
+    "interface": "Alexa.RTCSessionController",
+    "version": "3",
+    "configuration": {"isFullDuplexAudioSupported": True},
 }
 
 
@@ -6063,6 +6073,20 @@ RTC_SESSION_CAPABILITY = {
             ("Alexa.RTCSessionController", "Alexa.CameraStreamController"),
             RTC_SESSION_CAPABILITY,
             id="webrtc_and_hls",
+        ),
+        pytest.param(
+            ({camera.StreamType.WEB_RTC}, True),
+            "http://nohttps.local:8123",
+            ("Alexa.RTCSessionController",),
+            RTC_SESSION_CAPABILITY_FULL_DUPLEX,
+            id="webrtc_two_way_audio",
+        ),
+        pytest.param(
+            ({camera.StreamType.HLS, camera.StreamType.WEB_RTC}, True),
+            "https://example.nabu.casa",
+            ("Alexa.RTCSessionController", "Alexa.CameraStreamController"),
+            RTC_SESSION_CAPABILITY_FULL_DUPLEX,
+            id="webrtc_and_hls_two_way_audio",
         ),
         pytest.param(
             {camera.StreamType.HLS},

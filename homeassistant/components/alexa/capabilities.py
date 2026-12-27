@@ -2916,6 +2916,15 @@ class AlexaRTCSessionController(AlexaCapability):
         "pt-BR",
     }
 
+    def __init__(self, entity: State, *, full_duplex: bool = False) -> None:
+        """Initialize an Alexa RTCSessionController.
+
+        full_duplex advertises that the camera supports two-way audio, so the
+        Echo device keeps its microphone open during the session.
+        """
+        super().__init__(entity)
+        self._full_duplex = full_duplex
+
     @override
     def name(self) -> str:
         """Return the Alexa API name of this interface."""
@@ -2923,8 +2932,5 @@ class AlexaRTCSessionController(AlexaCapability):
 
     @override
     def configuration(self) -> dict[str, Any] | None:
-        """Return configuration object.
-
-        Two-way audio is not supported, so the session is half duplex.
-        """
-        return {"isFullDuplexAudioSupported": False}
+        """Return configuration object."""
+        return {"isFullDuplexAudioSupported": self._full_duplex}
