@@ -140,7 +140,9 @@ class MatterCamera(MatterEntity, Camera):
         self._attr_camera_entity_capabilities = CameraEntityCapabilities(
             two_way_audio=bool(feature_map & CameraFeature.kSpeaker)
             and two_way_talk
-            in (TwoWayTalkSupportType.kHalfDuplex, TwoWayTalkSupportType.kFullDuplex)
+            in (TwoWayTalkSupportType.kHalfDuplex, TwoWayTalkSupportType.kFullDuplex),
+            full_duplex_audio=bool(feature_map & CameraFeature.kSpeaker)
+            and two_way_talk == TwoWayTalkSupportType.kFullDuplex,
         )
 
     @override

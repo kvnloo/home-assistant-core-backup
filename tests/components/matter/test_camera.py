@@ -226,12 +226,12 @@ async def test_cameras(
 
 
 @pytest.mark.parametrize(
-    ("override_attributes", "two_way_audio"),
+    ("override_attributes", "two_way_audio", "full_duplex_audio"),
     [
-        pytest.param({}, True, id="full_duplex"),
-        pytest.param({"1/1361/9": 1}, True, id="half_duplex"),
-        pytest.param({"1/1361/9": 0}, False, id="talk_not_supported"),
-        pytest.param({"1/1361/65532": 0b1011}, False, id="no_speaker_feature"),
+        pytest.param({}, True, True, id="full_duplex"),
+        pytest.param({"1/1361/9": 1}, True, False, id="half_duplex"),
+        pytest.param({"1/1361/9": 0}, False, False, id="talk_not_supported"),
+        pytest.param({"1/1361/65532": 0b1011}, False, False, id="no_speaker_feature"),
     ],
 )
 async def test_camera_capabilities(
@@ -239,6 +239,7 @@ async def test_camera_capabilities(
     matter_client: MagicMock,
     override_attributes: dict[str, Any],
     two_way_audio: bool,
+    full_duplex_audio: bool,
 ) -> None:
     """Test that the camera advertises native WebRTC and two way audio support."""
     # Two way audio is only offered with the labs feature enabled
@@ -250,6 +251,7 @@ async def test_camera_capabilities(
     camera = get_camera_from_entity_id(hass, ENTITY_ID)
     assert camera.camera_capabilities.frontend_stream_types == {StreamType.WEB_RTC}
     assert camera.camera_capabilities.two_way_audio is two_way_audio
+    assert camera.camera_capabilities.full_duplex_audio is full_duplex_audio
 
 
 @pytest.mark.parametrize("node_fixture", ["mock_camera"])

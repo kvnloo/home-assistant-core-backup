@@ -1245,7 +1245,7 @@ class CameraCapabilities(AlexaEntity):
         if supported & camera.CameraEntityFeature.STREAM:
             if self._supports_webrtc():
                 yield AlexaRTCSessionController(
-                    self.entity, full_duplex=self._supports_two_way_audio()
+                    self.entity, full_duplex=self._supports_full_duplex_audio()
                 )
             if self._check_requirements() and self._supports_hls():
                 yield AlexaCameraStreamController(self.entity)
@@ -1270,20 +1270,22 @@ class CameraCapabilities(AlexaEntity):
             in camera_entity.camera_capabilities.frontend_stream_types
         )
 
-    def _supports_two_way_audio(self) -> bool:
-        """Check if the camera supports two-way audio over WebRTC.
+    def _supports_full_duplex_audio(self) -> bool:
+        """Check if the camera supports simultaneous two-way audio over WebRTC.
 
         Evaluated at discovery time only, like the WebRTC check itself. Uses
         the resolved camera capabilities, so full duplex is only advertised
-        when the camera declares two-way audio, a WebRTC path is available and
-        the two-way audio preview feature is enabled.
+        when the camera declares full-duplex audio, a WebRTC path is available
+        and the two-way audio preview feature is enabled. Half-duplex cameras
+        keep the push-to-talk behavior that ``isFullDuplexAudioSupported:
+        false`` selects.
         """
         if (
             camera_entity := async_get_camera_entity(self.hass, self.entity_id)
         ) is None:
             return False
 
-        return camera_entity.camera_capabilities.two_way_audio
+        return camera_entity.camera_capabilities.full_duplex_audio
 
     def _supports_hls(self) -> bool:
         """Check if the camera can play an HLS stream.

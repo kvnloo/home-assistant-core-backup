@@ -536,11 +536,18 @@ async def test_camera_stream_attributes(
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
 @pytest.mark.parametrize(
-    ("entity_id", "labs_enabled", "expected_two_way_audio"),
+    (
+        "entity_id",
+        "labs_enabled",
+        "expected_two_way_audio",
+        "expected_full_duplex_audio",
+    ),
     [
-        pytest.param("camera.front_live_view", True, True, id="live_view"),
-        pytest.param("camera.front_live_view", False, False, id="labs_disabled"),
-        pytest.param("camera.front_last_recording", True, False, id="last_recording"),
+        pytest.param("camera.front_live_view", True, True, True, id="live_view"),
+        pytest.param("camera.front_live_view", False, False, False, id="labs_disabled"),
+        pytest.param(
+            "camera.front_last_recording", True, False, False, id="last_recording"
+        ),
     ],
 )
 async def test_camera_two_way_audio(
@@ -550,6 +557,7 @@ async def test_camera_two_way_audio(
     entity_id: str,
     labs_enabled: bool,
     expected_two_way_audio: bool,
+    expected_full_duplex_audio: bool,
 ) -> None:
     """Test two way audio capability of the camera entities."""
     assert await async_setup_component(hass, "labs", {})
@@ -566,6 +574,7 @@ async def test_camera_two_way_audio(
     msg = await client.receive_json()
     assert msg["success"]
     assert msg["result"]["two_way_audio"] is expected_two_way_audio
+    assert msg["result"]["full_duplex_audio"] is expected_full_duplex_audio
 
 
 @pytest.mark.usefixtures("mock_ring_client")

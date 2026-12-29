@@ -2919,8 +2919,9 @@ class AlexaRTCSessionController(AlexaCapability):
     def __init__(self, entity: State, *, full_duplex: bool = False) -> None:
         """Initialize an Alexa RTCSessionController.
 
-        full_duplex advertises that the camera supports two-way audio, so the
-        Echo device keeps its microphone open during the session.
+        full_duplex advertises that the camera supports simultaneous two-way
+        audio, so the Echo device keeps its microphone open during the
+        session instead of using push-to-talk.
         """
         super().__init__(entity)
         self._full_duplex = full_duplex

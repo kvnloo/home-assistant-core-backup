@@ -128,7 +128,7 @@ class RingCam(RingEntity[RingDoorBell | RingOther], Camera):
             # Ring live view sessions are full duplex: the camera plays the
             # audio track the client sends on the WebRTC connection.
             self._attr_camera_entity_capabilities = CameraEntityCapabilities(
-                two_way_audio=True
+                two_way_audio=True, full_duplex_audio=True
             )
 
     @callback
